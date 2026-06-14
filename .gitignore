@@ -1,0 +1,20 @@
+# Node.js
+node_modules/
+npm-debug.log
+
+# Build & Dist
+dist/
+build/
+extraResources/*.apk
+
+# Database (Niemals hochladen!)
+*.sqlite
+*.db
+*.db-journal
+
+# Environment
+.env
+
+# OS Files
+.DS_Store
+Thumbs.db

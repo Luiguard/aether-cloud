@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#8b5cf6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Aether Kontakte</title>
+  <link rel="manifest" href="/manifests/contacts.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg:#0b0f19; --surface:#141b2d; --border:#242f4c; --text:#f8fafc; --text2:#94a3b8; --accent:#8b5cf6; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Outfit',sans-serif; background:var(--bg); color:var(--text); min-height:100dvh; -webkit-tap-highlight-color:transparent; }
+    header { background:var(--surface); padding:16px 20px; border-bottom:1px solid var(--border); position:sticky; top:0; z-index:10; }
+    header h1 { font-size:1.2rem; margin-bottom:12px; }
+    .search { width:100%; padding:10px 14px; background:var(--bg); border:1px solid var(--border); border-radius:10px; color:var(--text); font-size:0.9rem; outline:none; }
+    .search:focus { border-color:var(--accent); }
+    .list { display:flex; flex-direction:column; }
+    .contact { display:flex; align-items:center; gap:14px; padding:14px 20px; border-bottom:1px solid var(--border); cursor:pointer; transition:background 0.15s; }
+    .contact:active { background:var(--surface); }
+    .avatar { width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:white; font-weight:700; font-size:1.1rem; flex-shrink:0; }
+    .c-info { flex:1; min-width:0; }
+    .c-name { font-weight:600; font-size:0.95rem; }
+    .c-meta { font-size:0.8rem; color:var(--text2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .c-actions { display:flex; gap:8px; }
+    .c-act { width:36px; height:36px; border-radius:50%; background:var(--surface); border:1px solid var(--border); color:var(--text2); display:flex; align-items:center; justify-content:center; text-decoration:none; font-size:1rem; }
+    .fab { position:fixed; bottom:24px; right:24px; width:56px; height:56px; border-radius:50%; background:var(--accent); color:white; border:none; font-size:1.6rem; display:flex; align-items:center; justify-content:center; box-shadow:0 4px 20px rgba(139,92,246,0.4); cursor:pointer; z-index:20; }
+    .empty { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:60px 20px; color:var(--text2); text-align:center; gap:12px; }
+    dialog { position:fixed; top:auto; bottom:0; left:0; right:0; width:100%; max-width:100%; margin:0; background:var(--surface); border:none; border-radius:16px 16px 0 0; padding:24px 20px env(safe-area-inset-bottom, 20px); color:var(--text); }
+    dialog::backdrop { background:rgba(0,0,0,0.6); }
+    .form-group { display:flex; flex-direction:column; gap:6px; margin-bottom:14px; }
+    .form-group label { font-size:0.8rem; font-weight:600; color:var(--text2); }
+    .form-group input, .form-group select { padding:10px 12px; background:var(--bg); border:1px solid var(--border); border-radius:8px; color:var(--text); font-size:0.9rem; outline:none; }
+    .btn-row { display:flex; gap:10px; margin-top:8px; }
+    .btn { padding:10px 20px; border-radius:10px; font-weight:600; border:none; cursor:pointer; font-size:0.9rem; flex:1; }
+    .btn-p { background:var(--accent); color:white; }
+    .btn-s { background:var(--border); color:var(--text); }
+    .btn-d { background:#ef4444; color:white; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>👥 Kontakte</h1>
+    <div style="display:flex; gap:8px; margin-bottom:12px;">
+      <button class="add-btn" id="btn-import-android" onclick="importFromAndroid()" style="display:none; background:var(--surface); border:1px solid var(--border);">📲 Import</button>
+      <button class="add-btn" onclick="openNew()">+ Neu</button>
+    </div>
+    <input type="search" class="search" placeholder="Kontakte durchsuchen..." oninput="filter(this.value)">
+  </header>
+  <div class="list" id="list"></div>
+
+  <dialog id="dlg">
+    <form method="dialog" onsubmit="save(event)">
+      <input type="hidden" id="cid">
+      <div class="form-group"><label>Name</label><input type="text" id="cname" required></div>
+      <div class="form-group"><label>E-Mail</label><input type="email" id="cemail"></div>
+      <div class="form-group"><label>Telefon</label><input type="tel" id="cphone"></div>
+      <div class="form-group"><label>Gruppe</label>
+        <select id="cgroup"><option>Allgemein</option><option>Privat</option><option>Arbeit</option><option>Familie</option></select>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn btn-s" onclick="document.getElementById('dlg').close()">Abbrechen</button>
+        <button type="button" class="btn btn-d" id="delbtn" onclick="delContact()" style="display:none;">Löschen</button>
+        <button type="submit" class="btn btn-p">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    const API = window.location.origin;
+    let contacts = [], filtered = [];
+
+    async function load() {
+      contacts = await (await fetch(`${API}/api/contacts`)).json();
+      filtered = contacts;
+      render();
+    }
+
+    function filter(q) {
+      q = q.toLowerCase();
+      filtered = contacts.filter(c => c.name.toLowerCase().includes(q) || (c.email||'').toLowerCase().includes(q) || (c.phone||'').includes(q));
+      render();
+    }
+
+    function render() {
+      const list = document.getElementById('list');
+      if (filtered.length === 0) { list.innerHTML = '<div class="empty"><div style="font-size:3rem; opacity:0.4;">👤</div><p>Keine Kontakte gefunden</p></div>'; return; }
+      list.innerHTML = filtered.map(c => `
+        <div class="contact" onclick="edit(${c.id})">
+          <div class="avatar" style="background:${c.avatar_color || 'var(--accent)'}">${c.name.charAt(0).toUpperCase()}</div>
+          <div class="c-info">
+            <div class="c-name">${c.name}</div>
+            <div class="c-meta">${c.email || c.phone || c.group_name || ''}</div>
+          </div>
+          <div class="c-actions">
+            ${c.phone ? `<a class="c-act" href="tel:${c.phone}" onclick="event.stopPropagation()">📞</a>` : ''}
+            ${c.email ? `<a class="c-act" href="mailto:${c.email}" onclick="event.stopPropagation()">✉</a>` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openNew() {
+      document.getElementById('cid').value = '';
+      document.getElementById('cname').value = '';
+      document.getElementById('cemail').value = '';
+      document.getElementById('cphone').value = '';
+      document.getElementById('delbtn').style.display = 'none';
+      document.getElementById('dlg').showModal();
+    }
+
+    function edit(id) {
+      const c = contacts.find(x => x.id === id);
+      if (!c) return;
+      document.getElementById('cid').value = c.id;
+      document.getElementById('cname').value = c.name;
+      document.getElementById('cemail').value = c.email || '';
+      document.getElementById('cphone').value = c.phone || '';
+      document.getElementById('cgroup').value = c.group_name || 'Allgemein';
+      document.getElementById('delbtn').style.display = 'block';
+      document.getElementById('dlg').showModal();
+    }
+
+    async function save(e) {
+      e.preventDefault();
+      const id = document.getElementById('cid').value;
+      const payload = { name: document.getElementById('cname').value, email: document.getElementById('cemail').value, phone: document.getElementById('cphone').value, group_name: document.getElementById('cgroup').value };
+      if (id) {
+        const c = contacts.find(x => x.id == id);
+        payload.avatar_color = c ? c.avatar_color : `hsl(${Math.floor(Math.random()*360)}, 65%, 45%)`;
+        await fetch(`${API}/api/contacts/${id}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+      } else {
+        payload.avatar_color = `hsl(${Math.floor(Math.random()*360)}, 65%, 45%)`;
+        await fetch(`${API}/api/contacts`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+      }
+      document.getElementById('dlg').close();
+      await load();
+    }
+
+    async function delContact() {
+      const id = document.getElementById('cid').value;
+      if (!id) return;
+      await fetch(`${API}/api/contacts/${id}`, { method: 'DELETE' });
+      document.getElementById('dlg').close();
+      await load();
+    }
+
+    async function importFromAndroid() {
+      if (!('contacts' in navigator && 'ContactsManager' in window)) {
+        alert('Ihr Gerät unterstützt den direkten Kontakt-Import leider nicht.');
+        return;
+      }
+      try {
+        const props = ['name', 'tel', 'email'];
+        const contactsList = await navigator.contacts.select(props, { multiple: true });
+        if (!contactsList.length) return;
+        
+        for (const c of contactsList) {
+          const payload = {
+            name: c.name ? c.name[0] : 'Unbekannt',
+            phone: c.tel ? c.tel[0] : '',
+            email: c.email ? c.email[0] : '',
+            group_name: 'Importiert',
+            avatar_color: `hsl(${Math.floor(Math.random()*360)}, 65%, 45%)`
+          };
+          await fetch(`${API}/api/contacts`, { method: 'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+        }
+        await load();
+      } catch (err) {
+        console.error('Kontakt-Import Fehler:', err);
+      }
+    }
+
+    if ('contacts' in navigator && 'ContactsManager' in window) {
+      document.getElementById('btn-import-android').style.display = 'block';
+    }
+
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+    load();
+  </script>
+</body>
+</html>

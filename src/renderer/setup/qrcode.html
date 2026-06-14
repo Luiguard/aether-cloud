@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aether Cloud - Mobile Einrichtung</title>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.rawgit.com/davidshimjs/qrcodejs/gh-pages/qrcode.min.js"></script>
+  <style>
+    :root { --bg:#0b0f19; --surface:#141b2d; --border:#242f4c; --text:#f8fafc; --text2:#94a3b8; --primary:#3b82f6; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Outfit',sans-serif; background:var(--bg); color:var(--text); display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:100vh; padding:40px; }
+    .box { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:40px; max-width:800px; width:100%; text-align:center; box-shadow:0 10px 30px rgba(0,0,0,0.5); }
+    h1 { font-size:2rem; margin-bottom:16px; }
+    p { color:var(--text2); margin-bottom:40px; font-size:1.1rem; line-height:1.5; }
+    .apps { display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:30px; }
+    .app-card { background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:12px; padding:24px; display:flex; flex-direction:column; align-items:center; gap:16px; }
+    .app-icon { font-size:2.5rem; }
+    .app-title { font-weight:600; font-size:1.2rem; }
+    .qr-container { background:white; padding:12px; border-radius:8px; display:inline-block; }
+    .btn { background:var(--primary); color:white; border:none; padding:12px 24px; border-radius:10px; font-weight:600; font-size:1rem; cursor:pointer; margin-top:40px; transition:background 0.2s; }
+    .btn:hover { background:#2563eb; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>📱 Geräte verbinden</h1>
+    <p>Ihr Aether Cloud Server ist online! Scannen Sie die QR-Codes mit der Kamera Ihres Smartphones, um die Apps direkt zu installieren. Keine Registrierung nötig.</p>
+    
+    <div class="apps">
+      <div class="app-card">
+        <div class="app-icon">📅</div>
+        <div class="app-title">Kalender</div>
+        <div class="qr-container" id="qr-cal"></div>
+      </div>
+      <div class="app-card" style="grid-column: span 2;">
+        <div class="app-icon">📸</div>
+        <div class="app-title">Fotos</div>
+        <div style="display:flex; gap:30px; width:100%; justify-content:center;">
+          
+          <div style="text-align:center; flex:1;">
+            <h4 style="font-size:1rem; margin-bottom:4px; color:var(--text);">Leichter Weg (PWA)</h4>
+            <p style="font-size:0.8rem; margin-bottom:12px; color:var(--text2);">Einfach scannen. Kein Hintergrund-Backup.</p>
+            <div class="qr-container" id="qr-pho"></div>
+          </div>
+          
+          <div style="text-align:center; border-left:1px solid var(--border); padding-left:30px; flex:1;">
+            <h4 style="font-size:1rem; margin-bottom:4px; color:var(--primary);">Profi Weg (Native App)</h4>
+            <p style="font-size:0.8rem; margin-bottom:12px; color:var(--text2);">Auto-Backup im Hintergrund. APK installieren.</p>
+            <div class="qr-container" id="qr-pho-apk"></div>
+            <div style="margin-top:8px;">
+              <a href="/api/apk" style="color:var(--primary); font-size:0.85rem; text-decoration:none; font-weight:600;">📥 Direkter Download</a>
+            </div>
+          </div>
+          
+        </div>
+      </div>
+      <div class="app-card">
+        <div class="app-icon">👥</div>
+        <div class="app-title">Kontakte</div>
+        <div class="qr-container" id="qr-con"></div>
+      </div>
+      <div class="app-card">
+        <div class="app-icon">✉️</div>
+        <div class="app-title">Mail</div>
+        <div class="qr-container" id="qr-mail"></div>
+      </div>
+    </div>
+    
+    <button class="btn" onclick="window.location.href='/'">Zum Dashboard</button>
+  </div>
+
+  <script>
+    async function init() {
+      if (!window.electronAPI) {
+        // Fallback for browser testing
+        generate(window.location.origin);
+        return;
+      }
+      const st = await window.electronAPI.getStatus();
+      if (st.tunnelUrl) generate(st.tunnelUrl);
+      else document.querySelector('p').textContent = 'Tunnel ist offline. Bitte starten Sie den Tunnel im Dashboard.';
+    }
+
+    function generate(base) {
+      new QRCode(document.getElementById("qr-cal"), { text: `${base}/pwa/calendar.html`, width: 160, height: 160, colorDark: "#000000", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.L });
+      new QRCode(document.getElementById("qr-pho"), { text: `${base}/pwa/photos.html`, width: 160, height: 160, colorDark: "#000000", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.L });
+      new QRCode(document.getElementById("qr-pho-apk"), { text: `${base}/api/apk`, width: 160, height: 160, colorDark: "#000000", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.L });
+      new QRCode(document.getElementById("qr-con"), { text: `${base}/pwa/contacts.html`, width: 160, height: 160, colorDark: "#000000", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.L });
+      new QRCode(document.getElementById("qr-mail"), { text: `${base}/pwa/mail.html`, width: 160, height: 160, colorDark: "#000000", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.L });
+    }
+
+    init();
+  </script>
+</body>
+</html>

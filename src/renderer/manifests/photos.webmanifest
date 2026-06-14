@@ -1,0 +1,30 @@
+{
+  "name": "Aether Fotos",
+  "short_name": "Fotos",
+  "description": "Ihre private Foto-Cloud – sicher und lokal",
+  "start_url": "/pwa/photos.html",
+  "scope": "/pwa/",
+  "display": "standalone",
+  "background_color": "#0b0f19",
+  "theme_color": "#10b981",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "share_target": {
+    "action": "/pwa/photos/share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "name",
+      "text": "description",
+      "url": "link",
+      "files": [
+        {
+          "name": "photo",
+          "accept": ["image/*"]
+        }
+      ]
+    }
+  }
+}

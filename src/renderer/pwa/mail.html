@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#ef4444">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Aether Mail</title>
+  <link rel="manifest" href="/manifests/mail.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg:#0b0f19; --surface:#141b2d; --border:#242f4c; --text:#f8fafc; --text2:#94a3b8; --accent:#ef4444; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Outfit',sans-serif; background:var(--bg); color:var(--text); min-height:100dvh; display:flex; flex-direction:column; -webkit-tap-highlight-color:transparent; }
+    header { background:var(--surface); padding:16px 20px; border-bottom:1px solid var(--border); position:sticky; top:0; z-index:10; display:flex; justify-content:space-between; align-items:center; }
+    header h1 { font-size:1.2rem; }
+    .list { display:flex; flex-direction:column; flex:1; overflow-y:auto; }
+    .msg { padding:16px 20px; border-bottom:1px solid var(--border); display:flex; flex-direction:column; gap:6px; cursor:pointer; }
+    .msg.unread { background:rgba(239,68,68,0.05); border-left:3px solid var(--accent); }
+    .m-head { display:flex; justify-content:space-between; align-items:baseline; }
+    .m-sender { font-weight:600; font-size:0.95rem; }
+    .m-date { font-size:0.75rem; color:var(--text2); }
+    .m-subj { font-size:0.9rem; font-weight:500; color:var(--text); }
+    .m-prev { font-size:0.85rem; color:var(--text2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .fab { position:fixed; bottom:24px; right:24px; width:56px; height:56px; border-radius:50%; background:var(--accent); color:white; border:none; font-size:1.6rem; display:flex; align-items:center; justify-content:center; box-shadow:0 4px 20px rgba(239,68,68,0.4); cursor:pointer; z-index:20; }
+    dialog { position:fixed; inset:0; width:100%; height:100%; max-width:100%; max-height:100%; margin:0; background:var(--bg); border:none; color:var(--text); flex-direction:column; display:none; }
+    dialog[open] { display:flex; }
+    .d-header { padding:16px 20px; background:var(--surface); border-bottom:1px solid var(--border); display:flex; align-items:center; gap:16px; }
+    .d-close { background:none; border:none; color:var(--text); font-size:1.5rem; cursor:pointer; padding:4px; }
+    .d-title { font-weight:600; font-size:1.1rem; flex:1; }
+    .d-content { padding:20px; overflow-y:auto; flex:1; }
+    .d-meta { margin-bottom:20px; padding-bottom:16px; border-bottom:1px solid var(--border); }
+    .d-meta div { margin-bottom:8px; font-size:0.9rem; }
+    .d-meta .lbl { color:var(--text2); display:inline-block; width:60px; }
+    .d-body { line-height:1.6; font-size:0.95rem; white-space:pre-wrap; }
+    
+    .form-group { display:flex; flex-direction:column; gap:8px; margin-bottom:16px; }
+    .form-group input, .form-group textarea { padding:12px; background:var(--surface); border:1px solid var(--border); border-radius:8px; color:var(--text); font-size:0.95rem; outline:none; font-family:inherit; }
+    .form-group input:focus, .form-group textarea:focus { border-color:var(--accent); }
+    .btn-send { background:var(--accent); color:white; border:none; padding:8px 16px; border-radius:8px; font-weight:600; cursor:pointer; font-size:0.95rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>✉️ Mail</h1>
+  </header>
+  <div class="list" id="list"></div>
+  <button class="fab" onclick="openCompose()">✏️</button>
+
+  <dialog id="dlg-read">
+    <div class="d-header">
+      <button class="d-close" onclick="document.getElementById('dlg-read').close()">✕</button>
+      <div class="d-title">Nachricht</div>
+    </div>
+    <div class="d-content">
+      <div class="d-meta">
+        <div><span class="lbl">Von:</span> <span id="r-sender" style="font-weight:600"></span></div>
+        <div><span class="lbl">Datum:</span> <span id="r-date"></span></div>
+        <div style="margin-top:12px; font-weight:600; font-size:1.1rem;" id="r-subj"></div>
+      </div>
+      <div class="d-body" id="r-body"></div>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-comp">
+    <div class="d-header">
+      <button class="d-close" onclick="document.getElementById('dlg-comp').close()">✕</button>
+      <div class="d-title">Neue E-Mail</div>
+      <button class="btn-send" onclick="sendMail()">Senden</button>
+    </div>
+    <div class="d-content">
+      <div class="form-group"><input type="email" id="c-to" placeholder="An:"></div>
+      <div class="form-group"><input type="text" id="c-subj" placeholder="Betreff:"></div>
+      <div class="form-group" style="flex:1;"><textarea id="c-body" placeholder="Nachricht schreiben..." style="height:100%; min-height:300px; resize:none;"></textarea></div>
+    </div>
+  </dialog>
+
+  <script>
+    const API = window.location.origin;
+    let messages = [];
+
+    async function load() {
+      const res = await (await fetch(`${API}/api/mail`)).json();
+      messages = res.messages;
+      render();
+    }
+
+    function render() {
+      const list = document.getElementById('list');
+      if (messages.length === 0) { list.innerHTML = '<div style="padding:40px; text-align:center; color:var(--text2);">Keine Nachrichten</div>'; return; }
+      list.innerHTML = messages.map(m => `
+        <div class="msg ${m.is_read ? '' : 'unread'}" onclick="read(${m.id})">
+          <div class="m-head"><div class="m-sender">${m.sender.replace(/<.*>/,'').trim()}</div><div class="m-date">${m.date.slice(11,16)}</div></div>
+          <div class="m-subj">${m.subject}</div>
+          <div class="m-prev">${m.body}</div>
+        </div>
+      `).join('');
+    }
+
+    function read(id) {
+      const m = messages.find(x => x.id === id);
+      if(!m) return;
+      document.getElementById('r-sender').textContent = m.sender;
+      document.getElementById('r-date').textContent = m.date;
+      document.getElementById('r-subj').textContent = m.subject;
+      document.getElementById('r-body').textContent = m.body;
+      document.getElementById('dlg-read').showModal();
+    }
+
+    function openCompose() {
+      document.getElementById('c-to').value = '';
+      document.getElementById('c-subj').value = '';
+      document.getElementById('c-body').value = '';
+      document.getElementById('dlg-comp').showModal();
+    }
+
+    async function sendMail() {
+      const payload = {
+        to: document.getElementById('c-to').value,
+        subject: document.getElementById('c-subj').value,
+        body: document.getElementById('c-body').value
+      };
+      await fetch(`${API}/api/mail/send`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+      document.getElementById('dlg-comp').close();
+      await load();
+    }
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').then(() => {
+        if ('Notification' in window && Notification.permission === 'default') {
+          setTimeout(() => Notification.requestPermission(), 3000);
+        }
+      });
+    }
+    load();
+  </script>
+</body>
+</html>

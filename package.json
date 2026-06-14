@@ -1,0 +1,58 @@
+{
+  "name": "aether-cloud",
+  "version": "1.0.0",
+  "description": "Secure local cloud for personal data management",
+  "main": "src/main/main.js",
+  "homepage": "https://github.com/aethercloud",
+  "scripts": {
+    "start": "electron .",
+    "build:linux": "electron-builder --linux",
+    "build:win": "electron-builder --win",
+    "build:mac": "electron-builder --mac"
+  },
+  "build": {
+    "appId": "com.aether.cloud",
+    "productName": "Aether Cloud",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "**/*",
+      "!mobile-app",
+      "!mobile-app/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "extraResources",
+        "to": "extraResources",
+        "filter": ["**/*"]
+      }
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": false,
+      "runAfterFinish": true
+    },
+    "mac": {
+      "target": ["dmg"]
+    },
+    "linux": {
+      "target": ["deb", "AppImage"],
+      "category": "Network"
+    }
+  },
+  "author": "Aether Cloud <support@aether.cloud>",
+  "license": "Aether-Non-Commercial",
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.0.0"
+  }
+}

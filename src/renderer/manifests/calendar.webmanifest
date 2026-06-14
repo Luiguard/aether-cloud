@@ -1,0 +1,20 @@
+{
+  "name": "Aether Kalender",
+  "short_name": "Kalender",
+  "description": "Ihr privater Kalender – sicher und lokal",
+  "start_url": "/pwa/calendar.html",
+  "scope": "/pwa/",
+  "display": "standalone",
+  "background_color": "#0b0f19",
+  "theme_color": "#3b82f6",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "protocol_handlers": [
+    {
+      "protocol": "web+calendar",
+      "url": "/pwa/calendar.html?event=%s"
+    }
+  ]
+}

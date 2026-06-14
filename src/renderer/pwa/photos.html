@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#10b981">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Aether Fotos</title>
+  <link rel="manifest" href="/manifests/photos.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg:#0b0f19; --surface:#141b2d; --border:#242f4c; --text:#f8fafc; --text2:#94a3b8; --accent:#10b981; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Outfit',sans-serif; background:var(--bg); color:var(--text); min-height:100dvh; -webkit-tap-highlight-color:transparent; }
+    header { background:var(--surface); padding:16px 20px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); position:sticky; top:0; z-index:10; }
+    header h1 { font-size:1.2rem; }
+    .upload-btn { background:var(--accent); color:white; border:none; padding:8px 16px; border-radius:10px; font-weight:600; font-size:0.85rem; cursor:pointer; }
+    .grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:2px; padding:2px; }
+    .grid-item { aspect-ratio:1; overflow:hidden; position:relative; cursor:pointer; }
+    .grid-item img { width:100%; height:100%; object-fit:cover; transition:transform 0.2s; }
+    .grid-item:active img { transform:scale(1.05); }
+    .empty { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:60px 20px; color:var(--text2); text-align:center; gap:12px; }
+    .empty-icon { font-size:3rem; opacity:0.4; }
+    .viewer { position:fixed; inset:0; background:rgba(0,0,0,0.95); z-index:100; display:none; flex-direction:column; align-items:center; justify-content:center; }
+    .viewer.open { display:flex; }
+    .viewer img { max-width:100%; max-height:80vh; object-fit:contain; border-radius:8px; }
+    .viewer-bar { position:absolute; bottom:0; left:0; right:0; padding:20px; display:flex; justify-content:space-between; background:linear-gradient(transparent, rgba(0,0,0,0.8)); }
+    .viewer-btn { background:none; border:1px solid rgba(255,255,255,0.3); color:white; padding:8px 20px; border-radius:10px; font-weight:600; cursor:pointer; }
+    .viewer-btn.del { border-color:rgba(239,68,68,0.5); color:#ef4444; }
+    .viewer-btn.share { border-color:rgba(16,185,129,0.5); color:#10b981; }
+    .viewer-close { position:absolute; top:16px; right:16px; background:none; border:none; color:white; font-size:1.5rem; cursor:pointer; z-index:101; }
+    input[type=file] { display:none; }
+    #progress { position:fixed; top:0; left:0; height:4px; background:var(--accent); width:0%; transition:width 0.2s; z-index:1000; }
+  </style>
+</head>
+<body>
+  <div id="progress"></div>
+  <header>
+    <h1>📸 Fotos</h1>
+    <div style="display:flex; gap:8px;">
+      <button class="upload-btn" onclick="document.getElementById('fup-cam').click()" style="background:var(--surface); border:1px solid var(--border);">📷</button>
+      <button class="upload-btn" onclick="document.getElementById('fup').click()">Massen-Backup</button>
+    </div>
+    <!-- Multiple File Picker for mass backup -->
+    <input type="file" id="fup" accept="image/*" multiple onchange="uploadMass(this)">
+    <!-- Single Camera Capture -->
+    <input type="file" id="fup-cam" accept="image/*" capture="environment" onchange="uploadMass(this)">
+  </header>
+  <div id="content"></div>
+  <div class="viewer" id="viewer">
+    <button class="viewer-close" onclick="closeViewer()">✕</button>
+    <img id="viewer-img" src="">
+    <div class="viewer-bar">
+      <span id="viewer-title" style="color:white; font-weight:600; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; max-width:50%;"></span>
+      <div style="display:flex; gap:8px;">
+        <button class="viewer-btn share" id="share-btn" onclick="shareCurrent()">Teilen</button>
+        <button class="viewer-btn del" onclick="delCurrent()">Löschen</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = window.location.origin;
+    let photos = [], viewId = null;
+
+    async function load() {
+      photos = await (await fetch(`${API}/api/photos`)).json();
+      render();
+    }
+
+    function render() {
+      const c = document.getElementById('content');
+      if (photos.length === 0) {
+        c.innerHTML = '<div class="empty"><div class="empty-icon">📷</div><p>Noch keine Fotos vorhanden</p><p style="font-size:0.85rem;">Tippen Sie auf „Hochladen" oder fotografieren Sie direkt.</p></div>';
+        return;
+      }
+      c.innerHTML = '<div class="grid">' + photos.map(p => `<div class="grid-item" onclick="openViewer(${p.id})"><img src="${API}/photos/${p.filename}" alt="${p.title}" loading="lazy"></div>`).join('') + '</div>';
+    }
+
+    async function uploadMass(input) {
+      if (!input.files.length) return;
+      const files = Array.from(input.files);
+      const total = files.length;
+      const progressEl = document.getElementById('progress');
+      
+      for (let i = 0; i < total; i++) {
+        progressEl.style.width = ((i / total) * 100) + '%';
+        const fd = new FormData();
+        fd.append('photo', files[i]);
+        try {
+          await fetch(`${API}/api/photos/upload`, { method: 'POST', body: fd });
+        } catch(e) { console.error('Upload fail', e); }
+      }
+      
+      progressEl.style.width = '100%';
+      input.value = '';
+      setTimeout(() => progressEl.style.width = '0%', 1000);
+      await load();
+    }
+
+    function openViewer(id) {
+      viewId = id;
+      const p = photos.find(x => x.id === id);
+      if (!p) return;
+      document.getElementById('viewer-img').src = `${API}/photos/${p.filename}`;
+      document.getElementById('viewer-title').textContent = p.title;
+      document.getElementById('viewer').classList.add('open');
+    }
+
+    function closeViewer() { document.getElementById('viewer').classList.remove('open'); viewId = null; }
+
+    async function delCurrent() {
+      if (!viewId) return;
+      await fetch(`${API}/api/photos/${viewId}`, { method: 'DELETE' });
+      closeViewer();
+      await load();
+    }
+
+    async function shareCurrent() {
+      if (!viewId || !navigator.share) {
+        alert('Teilen wird auf diesem Gerät leider nicht unterstützt.');
+        return;
+      }
+      const p = photos.find(x => x.id === viewId);
+      if (!p) return;
+      
+      try {
+        const response = await fetch(`${API}/photos/${p.filename}`);
+        const blob = await response.blob();
+        const file = new File([blob], p.filename, { type: blob.type });
+        
+        await navigator.share({
+          title: 'Geteilt aus Aether Cloud',
+          text: 'Hier ist ein Foto aus meiner privaten Cloud.',
+          files: [file]
+        });
+      } catch (err) {
+        console.error('Fehler beim Teilen:', err);
+      }
+    }
+
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+    load();
+  </script>
+</body>
+</html>

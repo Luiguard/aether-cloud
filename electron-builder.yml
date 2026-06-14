@@ -1,0 +1,50 @@
+appId: de.aether.cloud
+productName: Aether Cloud
+copyright: Copyright © 2026 Aether Cloud
+
+directories:
+  output: dist
+
+files:
+  - src/**/*
+  - "!src/**/*.map"
+
+extraResources:
+  - from: "bin/${os}"
+    to: "bin"
+    filter:
+      - "**/*"
+
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Utility
+  icon: assets/icons
+
+deb:
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+
+win:
+  target:
+    - nsis
+  icon: assets/icon.png
+
+nsis:
+  oneClick: true
+  perMachine: false
+  allowToChangeInstallationDirectory: false
+  installerIcon: assets/icon.png
+
+mac:
+  target:
+    - dmg
+  icon: assets/icon.png
+  category: public.app-category.utilities
+
+afterPack: "./scripts/afterPack.js"
