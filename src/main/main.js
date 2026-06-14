@@ -9,6 +9,7 @@ const PORT = 8400;
 let mainWindow = null;
 let tray = null;
 let httpServer = null;
+let backupInterval = null;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -43,7 +44,6 @@ function createWindow() {
 
 function createTray() {
   const iconSize = 16;
-  const canvas = nativeImage.createEmpty();
   let icon;
   try {
     const iconPath = path.join(__dirname, '..', '..', 'assets', 'icon.png');
@@ -83,13 +83,32 @@ function registerIpcHandlers() {
   ipcMain.handle('open:external', (_, url) => shell.openExternal(url));
 }
 
+function startAutoBackup() {
+  const userDataPath = app.getPath('userData');
+  const backupDir = path.join(userDataPath, 'backups');
+
+  const doBackup = () => {
+    try {
+      db.createBackup(backupDir);
+      console.log('[Backup] Automatisches Backup erstellt.');
+    } catch (err) {
+      console.error('[Backup] Fehler:', err.message);
+    }
+  };
+
+  doBackup();
+  backupInterval = setInterval(doBackup, 6 * 60 * 60 * 1000);
+}
+
 app.whenReady().then(() => {
   const userDataPath = app.getPath('userData');
   db.init(userDataPath);
+  db.getOrCreateMasterToken();
   httpServer = createServer(PORT, userDataPath, tunnel);
   registerIpcHandlers();
   createWindow();
   createTray();
+  startAutoBackup();
 });
 
 app.on('window-all-closed', () => {
@@ -104,6 +123,7 @@ app.on('activate', () => {
 
 app.on('before-quit', () => {
   app.isQuitting = true;
+  if (backupInterval) clearInterval(backupInterval);
   tunnel.cleanup();
   db.close();
   if (httpServer) httpServer.close();
